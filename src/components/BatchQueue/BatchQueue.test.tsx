@@ -168,7 +168,9 @@ describe('BatchQueue', () => {
 
   it('downloads all finished files as a ZIP', async () => {
     const user = userEvent.setup();
-    const downloadAll = vi.fn(() => Promise.resolve());
+    const downloadAll = vi
+      .fn(() => Promise.resolve())
+      .mockRejectedValueOnce(new Error());
     mockedUseBatchConverter.mockReturnValue(
       createBatch({
         items: [createItem({ status: 'done' })],
@@ -181,7 +183,10 @@ describe('BatchQueue', () => {
     const button = screen.getByRole('button', { name: /download all/i });
     expect(button).toBeEnabled();
     await user.click(button);
-    expect(downloadAll).toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /retry zip/i }));
+    expect(downloadAll).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('disables controls while a batch is running', () => {

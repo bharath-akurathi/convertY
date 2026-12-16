@@ -255,7 +255,12 @@ describe('pdfTools (pdfjs-dist)', () => {
 
     try {
       const file = await makePdfFile(2);
-      const images = await pdfToImages(file, 'png', 1);
+      const progress = vi.fn();
+      const images = await pdfToImages(file, 'png', 1, progress);
+      expect(progress.mock.calls).toEqual([
+        [1, 2],
+        [2, 2],
+      ]);
       expect(destroy).toHaveBeenCalledOnce();
       expect(images).toHaveLength(2);
       expect(images[0].type).toBe('image/png');

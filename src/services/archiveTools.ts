@@ -1,4 +1,4 @@
-import { Unzip, UnzipInflate, UnzipPassThrough, Zip, ZipDeflate } from 'fflate';
+import { Inflate, Zip, ZipDeflate } from 'fflate';
 
 export interface ZipEntry {
   name: string;
@@ -119,16 +119,31 @@ const MAX_ZIP_COMMENT_BYTES = 65535;
 const ZIP64_SENTINEL_16 = 0xffff;
 const ZIP64_SENTINEL_32 = 0xffffffff;
 
-/**
- * Reads the ZIP central directory (the index at the end of the archive)
- * and returns each entry's name and declared uncompressed size. This runs
- * before any decompression, so a highly-compressed archive can be rejected
- * from its declared sizes alone. Throws when the data is not a valid
- * (non-ZIP64) ZIP archive.
- */
-export function readZipCentralDirectory(
-  data: Uint8Array,
-): ZipCentralDirectoryEntry[] {
+interface IndexedEntry extends ZipCentralDirectoryEntry {
+  start: number;
+  compressedSize: number;
+  method: number;
+  checksum: number;
+}
+
+// ZIP's default encoding for names without the UTF-8 flag.
+const CP437_HIGH_BYTES =
+  'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
+
+function decodeZipName(rawName: Uint8Array, flags: number): string {
+  if (flags & 0x800) return new TextDecoder().decode(rawName);
+  // macOS archive writers can store UTF-8 without setting its flag.
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(rawName);
+  } catch {
+    return Array.from(rawName, (byte) =>
+      byte < 128 ? String.fromCharCode(byte) : CP437_HIGH_BYTES[byte - 128],
+    ).join('');
+  }
+}
+
+/** Reads file boundaries and metadata from the archive's central directory. */
+export function readZipCentralDirectory(data: Uint8Array): IndexedEntry[] {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 
   // The end-of-central-directory record sits at the very end of the file,
@@ -140,7 +155,10 @@ export function readZipCentralDirectory(
   );
 
   for (let i = data.length - EOCD_SIZE; i >= scanStart; i--) {
-    if (view.getUint32(i, true) === EOCD_SIGNATURE) {
+    if (
+      view.getUint32(i, true) === EOCD_SIGNATURE &&
+      i + EOCD_SIZE + view.getUint16(i + 20, true) === data.length
+    ) {
       eocd = i;
       break;
     }
@@ -157,7 +175,7 @@ export function readZipCentralDirectory(
     throw new Error('ZIP64 archives are not supported.');
   }
 
-  const entries: ZipCentralDirectoryEntry[] = [];
+  const entries: IndexedEntry[] = [];
   let offset = cdOffset;
 
   for (let n = 0; n < totalEntries; n++) {
@@ -182,14 +200,42 @@ export function readZipCentralDirectory(
     const nameStart = offset + CENTRAL_DIRECTORY_FIXED_SIZE;
     const nameEnd = nameStart + nameLength;
 
-    if (nameEnd > data.length) {
+    if (nameEnd + extraLength + commentLength > eocd) {
       throw new Error(
         'Invalid ZIP archive: central directory is truncated or corrupt.',
       );
     }
 
+    const local = view.getUint32(offset + 42, true);
+    if (local + 30 > cdOffset || view.getUint32(local, true) !== 0x04034b50) {
+      throw new Error('Invalid ZIP archive: missing local file header.');
+    }
+    const flags = view.getUint16(offset + 8, true);
+    const method = view.getUint16(offset + 10, true);
+    if (flags & 1)
+      throw new Error('Password-protected ZIP files are not supported.');
+    if (method !== view.getUint16(local + 8, true)) {
+      throw new Error('Invalid ZIP archive: inconsistent compression method.');
+    }
+    if (method !== 0 && method !== 8) {
+      throw new Error(`Unsupported ZIP compression method ${String(method)}.`);
+    }
+    const start =
+      local +
+      30 +
+      view.getUint16(local + 26, true) +
+      view.getUint16(local + 28, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    if (start + compressedSize > cdOffset) {
+      throw new Error('Invalid ZIP archive: file data is truncated.');
+    }
+    const rawName = data.subarray(nameStart, nameEnd);
     entries.push({
-      name: new TextDecoder().decode(data.subarray(nameStart, nameEnd)),
+      start,
+      compressedSize,
+      method,
+      name: decodeZipName(rawName, flags),
+      checksum: view.getUint32(offset + 16, true),
       uncompressedSize,
     });
     offset = nameEnd + extraLength + commentLength;
@@ -228,6 +274,14 @@ export function assertZipCentralDirectoryLimits(
 /** Compressed input is fed to the streaming decoder in chunks of this size. */
 const ZIP_PUSH_CHUNK_BYTES = 64 * 1024;
 
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, byte) => {
+  let crc = byte;
+  for (let bit = 0; bit < 8; bit++) {
+    crc = (crc >>> 1) ^ ((crc & 1) * 0xedb88320);
+  }
+  return crc;
+});
+
 /**
  * Decompresses a ZIP archive entry by entry, enforcing the limits on the
  * actual decompressed bytes as they arrive. Extraction aborts as soon as
@@ -235,121 +289,57 @@ const ZIP_PUSH_CHUNK_BYTES = 64 * 1024;
  * archive whose headers understate its true size cannot keep expanding
  * unchecked. Rejects on malformed input.
  */
-export function unzipWithLimits(
-  data: Uint8Array,
+export async function unzipWithLimits(
+  source: Uint8Array | Blob,
   limits: ZipLimits = DEFAULT_ZIP_LIMITS,
 ): Promise<ZipEntry[]> {
-  return new Promise((resolve, reject) => {
-    // Validate the archive structure up front so malformed input rejects
-    // instead of silently producing no entries.
-    try {
-      readZipCentralDirectory(data);
-    } catch (err) {
-      reject(toError(err));
-      return;
-    }
+  const data =
+    source instanceof Uint8Array
+      ? source
+      : new Uint8Array(await source.arrayBuffer());
+  const index = readZipCentralDirectory(data);
+  assertZipCentralDirectoryLimits(index, limits);
+  let totalBytes = 0;
 
-    const entries: ZipEntry[] = [];
-    let filesSeen = 0;
-    let totalBytes = 0;
-    let settled = false;
-
-    function fail(error: Error): void {
-      /* v8 ignore start */
-      if (settled) {
-        return;
-      }
-      /* v8 ignore stop */
-
-      settled = true;
-      reject(error);
-    }
-
-    const uz = new Unzip((file) => {
-      if (settled) {
-        return;
-      }
-
-      filesSeen += 1;
-
-      if (filesSeen > limits.maxEntries) {
-        fail(
-          new Error(
-            `ZIP archive has too many entries (${String(filesSeen)}). Maximum is ${String(limits.maxEntries)}.`,
-          ),
-        );
-        return;
-      }
-
-      const chunks: Uint8Array[] = [];
-
-      file.ondata = (err, chunk, final) => {
-        if (err) {
-          fail(toError(err));
-          return;
-        }
-
+  return index.map(
+    ({ name, start, compressedSize, uncompressedSize, method, checksum }) => {
+      const compressed = data.subarray(start, start + compressedSize);
+      const output = new Uint8Array(uncompressedSize);
+      let written = 0;
+      let crc = 0xffffffff;
+      function append(chunk: Uint8Array) {
         totalBytes += chunk.length;
-
         if (totalBytes > limits.maxExtractedBytes) {
-          fail(
-            new Error(
-              `ZIP archive expands to more than ${formatZipLimit(limits.maxExtractedBytes)} when extracted.`,
-            ),
+          throw new Error(
+            `ZIP archive expands to more than ${formatZipLimit(limits.maxExtractedBytes)} when extracted.`,
           );
-          file.terminate();
-          return;
         }
-
-        chunks.push(chunk);
-
-        if (final) {
-          const size = chunks.reduce((sum, part) => sum + part.length, 0);
-          const combined = new Uint8Array(size);
-          let at = 0;
-
-          for (const part of chunks) {
-            combined.set(part, at);
-            at += part.length;
-          }
-
-          entries.push({ name: file.name, size, data: combined });
+        if (written + chunk.length > output.length) {
+          throw new Error(`Invalid ZIP archive: incorrect size for ${name}.`);
         }
-      };
+        output.set(chunk, written);
+        written += chunk.length;
+        for (const byte of chunk)
+          crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ byte) & 255];
+      }
 
-      file.start();
-    });
-
-    uz.register(UnzipPassThrough);
-    uz.register(UnzipInflate);
-
-    /* eslint-disable @typescript-eslint/no-unnecessary-condition -- `settled` is flipped by fail(), which runs inside the decoder callbacks invoked by push(); the linter cannot see that. */
-    try {
-      for (
-        let offset = 0;
-        offset < data.length && !settled;
-        offset += ZIP_PUSH_CHUNK_BYTES
-      ) {
-        const final = offset + ZIP_PUSH_CHUNK_BYTES >= data.length;
-        uz.push(
-          data.subarray(
-            offset,
-            Math.min(offset + ZIP_PUSH_CHUNK_BYTES, data.length),
-          ),
-          final,
+      if (method === 0) {
+        append(compressed);
+      } else {
+        const decoder = new Inflate(append);
+        for (let at = 0; at < compressedSize; at += ZIP_PUSH_CHUNK_BYTES) {
+          const end = Math.min(at + ZIP_PUSH_CHUNK_BYTES, compressedSize);
+          decoder.push(compressed.subarray(at, end), end === compressedSize);
+        }
+      }
+      if (written !== uncompressedSize || ~crc >>> 0 !== checksum) {
+        throw new Error(
+          `Invalid ZIP archive: integrity check failed for ${name}.`,
         );
       }
-    } catch (err) {
-      fail(toError(err));
-      return;
-    }
-
-    if (!settled) {
-      settled = true;
-      resolve(entries);
-    }
-    /* eslint-enable @typescript-eslint/no-unnecessary-condition */
-  });
+      return { name, size: written, data: output };
+    },
+  );
 }
 
 export async function extractZip(
@@ -362,25 +352,7 @@ export async function extractZip(
     );
   }
 
-  const buffer = await file.arrayBuffer();
-  const data = new Uint8Array(buffer);
-
-  // Enforce the limits from the central directory before decompressing
-  // anything, so a highly-compressed archive is rejected up front.
-  const centralEntries = readZipCentralDirectory(data);
-  assertZipCentralDirectoryLimits(centralEntries, limits);
-
-  // Decompress with incremental enforcement on the actual bytes, so an
-  // archive whose headers understate its true size is caught mid-stream.
-  const entries = await unzipWithLimits(data, limits);
-
-  // Final check on the extracted data, as defense in depth.
-  const record = Object.fromEntries(
-    entries.map((entry) => [entry.name, entry.data]),
-  );
-  assertZipEntryLimits(record, limits);
-
-  return entries;
+  return unzipWithLimits(file, limits);
 }
 
 export function downloadZipEntry(entry: ZipEntry): void {

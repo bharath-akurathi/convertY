@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { extractZip } from '../../services/archiveTools';
 import {
   compressPdf,
   docxToText,
@@ -122,9 +123,39 @@ describe('DocumentTools', () => {
     await run(user);
 
     await waitFor(() => {
-      expect(mockedPdfToImages).toHaveBeenCalledWith(expect.any(File), 'png');
+      expect(mockedPdfToImages).toHaveBeenCalledWith(
+        expect.any(File),
+        'png',
+        undefined,
+        expect.any(Function),
+      );
     });
     expect(screen.getByText('doc-page-1.png')).toBeInTheDocument();
+    const bulk = screen.getByRole('button', {
+      name: 'Download all images as ZIP',
+    });
+    await user.click(bulk);
+    await waitFor(() => {
+      expect(mockedDownloadBlob).toHaveBeenCalledWith(
+        expect.any(Blob),
+        'doc-pages.zip',
+      );
+    });
+    const [archive] = mockedDownloadBlob.mock.calls[0];
+    const entries = await extractZip(new File([archive], 'pages.zip'));
+    expect(
+      entries.map(({ name, data }) => [name, new TextDecoder().decode(data)]),
+    ).toEqual([
+      ['doc-page-1.png', 'p1'],
+      ['doc-page-2.png', 'p2'],
+    ]);
+    mockedDownloadBlob.mockImplementationOnce(() => {
+      throw new Error('Download failed');
+    });
+    await user.click(bulk);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not download the ZIP',
+    );
   });
 
   it('falls back to a default base name for dotfiles', async () => {
@@ -226,6 +257,31 @@ describe('DocumentTools', () => {
     expect(screen.getByText('a.pdf')).toBeInTheDocument();
   });
 
+  it('shows the current page while rendering', async () => {
+    let finish!: (images: Blob[]) => void;
+    const pending = new Promise<Blob[]>((resolve) => {
+      finish = resolve;
+    });
+    mockedPdfToImages.mockImplementationOnce(
+      (_file, _format, _scale, progress) => {
+        progress?.(2, 3);
+        return pending;
+      },
+    );
+    const user = userEvent.setup();
+    render(<DocumentTools />);
+    await selectOperation(user, 'pdf-to-images');
+    await uploadFiles(user, [pdfFile()]);
+    await run(user);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Rendering page 2 of 3',
+    );
+    finish([]);
+    await waitFor(() => {
+      expect(screen.queryByRole('status')).toBeNull();
+    });
+  });
+
   it('renders PDF pages to JPEG images', async () => {
     const user = userEvent.setup();
     render(<DocumentTools />);
@@ -236,10 +292,20 @@ describe('DocumentTools', () => {
     await run(user);
 
     await waitFor(() => {
-      expect(mockedPdfToImages).toHaveBeenCalledWith(expect.any(File), 'jpeg');
+      expect(mockedPdfToImages).toHaveBeenCalledWith(
+        expect.any(File),
+        'jpeg',
+        undefined,
+        expect.any(Function),
+      );
     });
     expect(screen.getByText('doc-page-1.jpg')).toBeInTheDocument();
     expect(screen.getByText('doc-page-2.jpg')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/image format/i), 'png');
+    expect(screen.queryByText('doc-page-2.jpg')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /all images as zip/i }),
+    ).toBeNull();
   });
 
   it('extracts text from a PDF and shows it', async () => {

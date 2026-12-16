@@ -212,12 +212,14 @@ export async function pdfToImages(
   file: File,
   format: 'jpeg' | 'png' = 'png',
   scale = 2,
+  onProgress?: (page: number, total: number) => void,
 ): Promise<Blob[]> {
   return withPdf(file, async (pdf) => {
     const images: Blob[] = [];
     const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png';
 
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      onProgress?.(pageNumber, pdf.numPages);
       const page = await pdf.getPage(pageNumber);
       const viewport = page.getViewport({ scale });
       const canvas = document.createElement('canvas');

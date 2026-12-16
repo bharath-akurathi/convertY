@@ -1,4 +1,4 @@
-import { zipSync } from 'fflate';
+import { Zip, ZipPassThrough, zipSync } from 'fflate';
 
 import type {
   ZipCentralDirectoryEntry,
@@ -225,6 +225,23 @@ describe('archiveTools', () => {
     expect(new TextDecoder().decode(extracted[0].data)).toBe('hello');
   });
 
+  it('preserves a nested ZIP in an archive written with data descriptors', async () => {
+    const nested = zipSync({
+      'notes.txt': new TextEncoder().encode('example'),
+    });
+    const parts: BlobPart[] = [];
+    const writer = new Zip((_error, bytes) => parts.push(bytes));
+    const stored = new ZipPassThrough('work.zip');
+    writer.add(stored);
+    stored.push(nested, true);
+    writer.end();
+
+    const entries = await extractZip(new File(parts, 'outer.zip'));
+    expect(entries).toEqual([
+      { name: 'work.zip', size: nested.length, data: nested },
+    ]);
+  });
+
   it('preserves ordinary files named like object properties', async () => {
     const zip = await createZip([
       new File(['contents'], '__proto__'),
@@ -356,10 +373,64 @@ describe('archiveTools', () => {
       ]);
       const data = new Uint8Array(await zip.arrayBuffer());
 
-      expect(readZipCentralDirectory(data)).toEqual([
+      expect(readZipCentralDirectory(data)).toMatchObject([
         { name: 'hello.txt', uncompressedSize: 5 },
         { name: 'world.txt', uncompressedSize: 6 },
       ]);
+    });
+
+    it('decodes legacy CP437 filenames', async () => {
+      const zip = zipSync({ 'x.txt': new Uint8Array() });
+      const directory = new DataView(zip.buffer).getUint32(
+        findEocd(zip) + 16,
+        true,
+      );
+      zip[30] = 0x82;
+      zip[directory + 46] = 0x82;
+      expect((await unzipWithLimits(zip))[0].name).toBe('é.txt');
+    });
+
+    it('reads UTF-8 filenames written without a flag by macOS', async () => {
+      const zip = zipSync({ 'café.txt': new Uint8Array() });
+      const view = new DataView(zip.buffer);
+      view.setUint16(6, 0, true);
+      view.setUint16(view.getUint32(findEocd(zip) + 16, true) + 8, 0, true);
+      expect((await unzipWithLimits(zip))[0].name).toBe('café.txt');
+    });
+
+    it('decodes UTF-8 filenames', async () => {
+      const zip = await createZip([new File(['hi'], '你好.txt')]);
+      expect((await extractZip(new File([zip], 'unicode.zip')))[0].name).toBe(
+        '你好.txt',
+      );
+    });
+
+    it.each([
+      [42, 1, 'local file header'],
+      [8, 1, 'Password-protected'],
+      [20, 1000, 'truncated'],
+      [16, 0, 'integrity check'],
+      [24, 0, 'incorrect size'],
+      [24, 9, 'integrity check'],
+    ])(
+      'rejects unreadable archive field %i with value %i',
+      async (field, value, message) => {
+        const zip = zipSync({ 'a.txt': new TextEncoder().encode('abc') });
+        const view = new DataView(zip.buffer);
+        const directory = view.getUint32(findEocd(zip) + 16, true);
+        view.setUint32(directory + field, value, true);
+        await expect(unzipWithLimits(zip)).rejects.toThrow(message);
+      },
+    );
+
+    it('explains unsupported ZIP compression', async () => {
+      const zip = zipSync({ 'a.txt': new Uint8Array() });
+      const view = new DataView(zip.buffer);
+      view.setUint16(8, 14, true);
+      view.setUint16(view.getUint32(findEocd(zip) + 16, true) + 10, 14, true);
+      await expect(unzipWithLimits(zip)).rejects.toThrow(
+        'compression method 14',
+      );
     });
 
     it('returns an empty list for an empty archive', async () => {

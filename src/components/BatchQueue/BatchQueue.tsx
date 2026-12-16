@@ -1,9 +1,25 @@
+import { useState } from 'react';
+
 import { useBatchConverter } from '../../hooks/useBatchConverter';
 import { getOutputFormats } from '../../utils/formats';
 import { isLargeFile } from '../../utils/helpers';
 
 export function BatchQueue() {
   const batch = useBatchConverter();
+
+  const [preparing, setPreparing] = useState(false);
+  const [zipFailed, setZipFailed] = useState(false);
+  async function downloadZip() {
+    setPreparing(true);
+    setZipFailed(false);
+    try {
+      await batch.downloadAll();
+    } catch {
+      setZipFailed(true);
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   const isRunning = batch.status === 'running';
   const doneCount = batch.items.filter((item) => item.status === 'done').length;
@@ -129,13 +145,17 @@ export function BatchQueue() {
 
         <button
           className="cursor-pointer rounded-md bg-green-700 px-4 py-2 font-medium text-white shadow-xs transition-colors hover:bg-green-600 focus:ring-2 focus:ring-green-500 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={isRunning || doneCount === 0}
+          disabled={preparing || isRunning || doneCount === 0}
           onClick={() => {
-            void batch.downloadAll();
+            void downloadZip();
           }}
           type="button"
         >
-          Download all (.zip)
+          {preparing
+            ? 'Preparing ZIP…'
+            : zipFailed
+              ? 'Retry ZIP download'
+              : 'Download all (.zip)'}
         </button>
 
         <button
@@ -148,6 +168,9 @@ export function BatchQueue() {
         </button>
       </div>
 
+      {zipFailed && doneCount > 0 && (
+        <p role="alert">Could not download the ZIP. Please retry.</p>
+      )}
       {batch.status === 'done' && (
         <p className="text-sm text-slate-600 dark:text-slate-400">
           Finished: {doneCount} of {batch.items.length} converted.

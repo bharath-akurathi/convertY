@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { createZip } from '../../services/archiveTools';
 import { downloadBlob } from '../../utils/download';
 import { isLargeFile } from '../../utils/helpers';
 
@@ -54,6 +55,7 @@ export function DocumentTools() {
   const [imageFormat, setImageFormat] = useState<'jpeg' | 'png'>('png');
   const [results, setResults] = useState<ToolResult[]>([]);
   const [textResult, setTextResult] = useState<string | null>(null);
+  const [pageProgress, setPageProgress] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,6 +68,20 @@ export function DocumentTools() {
     setTextResult(null);
     setError(null);
     event.target.value = '';
+  }
+
+  async function downloadImages() {
+    setIsBusy(true);
+    setError(null);
+    try {
+      const images = results.map(({ name, blob }) => new File([blob], name));
+      const zip = await createZip(images);
+      downloadBlob(zip, `${getBaseName(files[0].name)}-pages.zip`);
+    } catch {
+      setError('Could not download the ZIP. Please try again.');
+    } finally {
+      setIsBusy(false);
+    }
   }
 
   async function runOperation() {
@@ -141,7 +157,16 @@ export function DocumentTools() {
           break;
         }
         case 'pdf-to-images': {
-          const images = await pdfToImages(first, imageFormat);
+          const images = await pdfToImages(
+            first,
+            imageFormat,
+            undefined,
+            (page, total) => {
+              setPageProgress(
+                `Rendering page ${String(page)} of ${String(total)}`,
+              );
+            },
+          );
           setResults(
             images.map((blob, index) => ({
               name: `${base}-page-${String(index + 1)}.${imageFormat === 'jpeg' ? 'jpg' : 'png'}`,
@@ -216,6 +241,7 @@ export function DocumentTools() {
         err instanceof Error ? err.message : 'Document operation failed',
       );
     } finally {
+      setPageProgress('');
       setIsBusy(false);
     }
   }
@@ -322,6 +348,8 @@ export function DocumentTools() {
             className="field-control"
             disabled={isBusy}
             onChange={(event) => {
+              setResults([]);
+              setError(null);
               setImageFormat(event.target.value as 'jpeg' | 'png');
             }}
             value={imageFormat}
@@ -343,6 +371,7 @@ export function DocumentTools() {
         {isBusy ? 'Working…' : 'Run'}
       </button>
 
+      {pageProgress && <p role="status">{pageProgress}</p>}
       {error && (
         <p
           className="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200"
@@ -364,6 +393,18 @@ export function DocumentTools() {
       {results.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-lg font-semibold">Results</h3>
+          {operation === 'pdf-to-images' && (
+            <button
+              type="button"
+              className="primary-action"
+              disabled={isBusy}
+              onClick={() => {
+                void downloadImages();
+              }}
+            >
+              Download all images as ZIP
+            </button>
+          )}
           <ul className="space-y-2">
             {results.map((result) => (
               <li
