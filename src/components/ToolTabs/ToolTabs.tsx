@@ -41,9 +41,12 @@ export function ToolTabs({ tabs, activeTab, onChange }: ToolTabsProps) {
   }
 
   return (
-    <nav aria-label="Tools">
+    <nav
+      aria-label="Tools"
+      className="col-span-2 row-start-2 lg:col-span-1 lg:col-start-2 lg:row-start-1"
+    >
       <div
-        className="bg-slate-150 grid grid-cols-[repeat(5,auto)] gap-0.5 rounded-2xl border border-slate-200 p-1 min-[390px]:grid-cols-5 sm:gap-1 sm:p-1.5 dark:border-slate-700 dark:bg-slate-900"
+        className="grid grid-cols-[repeat(5,auto)] gap-0.5 rounded-[1.4rem] border border-white/60 bg-white/35 p-1 shadow-[0_4px_16px_#3457a008] backdrop-blur-xl sm:rounded-full dark:border-white/20 dark:bg-slate-950/45"
         role="tablist"
         aria-label="File tools"
       >
@@ -55,7 +58,7 @@ export function ToolTabs({ tabs, activeTab, onChange }: ToolTabsProps) {
               aria-controls="tool-panel"
               aria-selected={isActive}
               tabIndex={isActive ? 0 : -1}
-              className="aria-selected:bg-pine-800 dark:aria-selected:bg-pine-200 dark:aria-selected:text-pine-950 flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-2.5 text-xs font-bold text-slate-600 transition-colors hover:bg-white/70 hover:text-slate-900 aria-selected:text-white aria-selected:shadow-sm sm:flex-row sm:gap-2 sm:py-3 sm:text-sm dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-2.5 text-[clamp(0.625rem,2.8vw,0.75rem)] font-semibold tracking-tight transition-colors hover:bg-white/45 aria-selected:bg-white aria-selected:text-[#204bda] aria-selected:shadow-[0_2px_6px_#11295215] sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-3 sm:text-sm dark:hover:bg-slate-800 dark:aria-selected:bg-white"
               key={id}
               onClick={() => {
                 onChange(id);

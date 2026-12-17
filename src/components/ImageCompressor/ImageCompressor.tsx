@@ -296,7 +296,7 @@ export function ImageCompressor() {
           </div>
 
           <button
-            className="w-full cursor-pointer rounded-md bg-green-700 px-4 py-2 font-medium text-white shadow-xs transition-colors hover:bg-green-600 focus:ring-2 focus:ring-green-500 focus:outline-hidden"
+            className="primary-action w-full"
             onClick={handleDownload}
             type="button"
           >

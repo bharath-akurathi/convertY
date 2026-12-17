@@ -1,5 +1,7 @@
-import { FolderOpen, Upload } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
+
+import { FileArtwork } from './FileArtwork';
 
 export interface FileDropzoneProps {
   onFileSelect: (file: File) => void;
@@ -70,7 +72,7 @@ export function FileDropzone({
     <div
       data-drag-active={dragActive}
       data-compact={compact}
-      className="group hover:border-pine-600 hover:bg-pine-50 data-[drag-active=true]:border-pine-700 data-[drag-active=true]:bg-pine-100 dark:data-[drag-active=true]:bg-pine-950 relative isolate flex min-h-56 cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-dashed border-[#a2b6a0] bg-[#f6f9f1] px-4 py-6 text-center outline-offset-4 transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-55 data-[compact=true]:min-h-11 data-[compact=true]:flex-row data-[compact=true]:flex-wrap data-[compact=true]:border-transparent data-[compact=true]:bg-transparent data-[compact=true]:p-0 dark:border-slate-600 dark:bg-[#202f24] dark:hover:bg-slate-800"
+      className="group hover:border-brand-600 hover:bg-brand-50 data-[drag-active=true]:border-brand-700 data-[drag-active=true]:bg-brand-100 dark:data-[drag-active=true]:bg-brand-950 relative flex min-h-72 cursor-pointer flex-col items-center justify-center gap-3 rounded-[1.35rem] border border-dashed border-slate-400 bg-white/35 px-4 py-6 text-center outline-offset-4 transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-55 data-[compact=true]:min-h-11 data-[compact=true]:border-transparent data-[compact=true]:bg-transparent data-[compact=true]:p-0 sm:min-h-80 dark:border-slate-500 dark:bg-slate-800/60 dark:hover:bg-slate-800 [&>*]:pointer-events-none"
       onClick={disabled ? undefined : handleClick}
       onKeyDown={disabled ? undefined : handleKeyDown}
       onDragEnter={disabled ? undefined : handleDragEnter}
@@ -82,26 +84,17 @@ export function FileDropzone({
       aria-disabled={disabled}
       aria-label={compact ? 'Choose another file' : 'Choose file'}
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(#88a58245_1px,transparent_1px)] [mask-image:linear-gradient(110deg,black,transparent_45%,transparent_60%,black)] bg-size-[16px_16px] group-data-[compact=true]:hidden dark:opacity-55"
-      />
-      <span
-        aria-hidden="true"
-        className="border-pine-200 bg-pine-100 text-pine-800 dark:text-pine-200 flex size-12 items-center justify-center rounded-2xl border group-data-[compact=true]:hidden dark:border-slate-600 dark:bg-slate-700"
-      >
-        <Upload size={23} strokeWidth={1.7} />
-      </span>
+      <FileArtwork />
       <div className="group-data-[compact=true]:hidden">
-        <p className="text-xl font-extrabold tracking-[-0.03em]">
+        <p className="text-2xl font-bold tracking-[-0.045em]">
           {dragActive ? 'Release to select your file' : 'Drop your file here'}
         </p>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
           {hint}
         </p>
       </div>
-      <span className="primary-action mt-1 px-5 text-sm group-data-[compact=true]:mt-0">
-        <FolderOpen aria-hidden="true" size={17} />
+      <span className="primary-action mt-2 px-7 text-sm group-data-[compact=true]:mt-0">
+        <Plus aria-hidden="true" size={19} />
         {compact ? 'Choose another file' : 'Choose file'}
       </span>
 

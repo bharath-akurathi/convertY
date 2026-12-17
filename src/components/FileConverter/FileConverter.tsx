@@ -3,9 +3,8 @@ import {
   ChevronDown,
   Clapperboard,
   FileCheck2,
-  FlaskConical,
   Image as ImageIcon,
-  Layers2,
+  ImagePlus,
   SlidersHorizontal,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -118,17 +117,9 @@ export function FileConverter() {
   return (
     <div className="space-y-4">
       <div className="tool-surface">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="tool-title">File converter</h2>
-          <p className="tool-summary col-span-2 row-start-2">
-            Choose an output format and adjust the settings for your file.
-          </p>
-          <label className="relative col-start-2 row-start-1 flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold sm:px-3 sm:text-sm dark:border-slate-600 dark:bg-slate-800">
-            <Layers2
-              aria-hidden="true"
-              size={15}
-              className="hidden text-slate-600 sm:block dark:text-slate-300"
-            />
+          <label className="relative flex min-h-9 cursor-pointer items-center gap-2 text-xs font-semibold sm:text-sm">
             <span>
               Batch
               <span className="sr-only min-[380px]:not-sr-only">{' mode'}</span>
@@ -145,7 +136,7 @@ export function FileConverter() {
             />
             <span
               aria-hidden="true"
-              className="peer-checked:bg-pine-700 peer-focus-visible:outline-pine-600 dark:peer-checked:bg-pine-600 relative h-4.5 w-8 rounded-full bg-slate-300 transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-50 after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-3.5 dark:bg-slate-600"
+              className="peer-checked:bg-brand-700 peer-focus-visible:outline-brand-600 dark:peer-checked:bg-brand-600 relative h-4.5 w-8 rounded-full bg-slate-300 transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-50 after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-xs after:transition-transform peer-checked:after:translate-x-3.5 dark:bg-slate-600"
             />
           </label>
         </div>
@@ -156,7 +147,7 @@ export function FileConverter() {
             {converter.file ? (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="bg-pine-100 text-pine-800 dark:text-pine-200 flex size-10 shrink-0 items-center justify-center rounded-xl dark:bg-slate-700">
+                  <span className="bg-brand-100 text-brand-800 dark:text-brand-200 flex size-10 shrink-0 items-center justify-center rounded-xl dark:bg-slate-700">
                     <FileCheck2 size={19} aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
@@ -185,19 +176,52 @@ export function FileConverter() {
                   disabled={isBusy}
                   onFileSelect={converter.setFile}
                 />
-                <div className="flex flex-wrap items-center justify-center gap-x-2 text-sm text-slate-600 dark:text-slate-300">
-                  No file handy?
+                <div className="relative -my-1 flex flex-wrap items-center justify-between gap-x-2 text-xs font-semibold text-slate-600 max-[365px]:justify-center sm:text-sm dark:text-slate-300">
                   <button
-                    className="text-pine-700 decoration-pine-300 dark:text-pine-300 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md font-bold underline-offset-4 hover:underline disabled:opacity-50"
+                    className="text-brand-700 decoration-brand-300 dark:text-brand-300 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md font-bold underline-offset-4 hover:underline disabled:opacity-50"
                     disabled={isBusy}
                     onClick={() => {
                       void handleSampleFile();
                     }}
                     type="button"
                   >
-                    <FlaskConical size={16} aria-hidden="true" />
+                    <ImagePlus size={16} aria-hidden="true" />
                     Try a sample image
                   </button>
+                  <details className="group">
+                    <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1 hover:underline [&::-webkit-details-marker]:hidden">
+                      Output formats
+                      <ChevronDown
+                        size={15}
+                        className="group-open:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <div className="absolute right-0 bottom-full z-10 mb-2 grid w-[min(18rem,78vw)] gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                      {FORMAT_GROUPS.map(
+                        ({ category, label, icon: Icon, color }) => (
+                          <div
+                            key={category}
+                            className="flex items-center gap-2"
+                          >
+                            <span
+                              className={`grid size-9 shrink-0 place-items-center rounded-xl ${color}`}
+                            >
+                              <Icon size={18} aria-hidden="true" />
+                            </span>
+                            <div>
+                              <h3 className="text-sm font-bold">{label}</h3>
+                              <p className="text-xs leading-relaxed">
+                                {getOutputFormats(category)
+                                  .map((format) => format.label)
+                                  .join(' · ')}
+                              </p>
+                            </div>
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  </details>
                 </div>
               </>
             )}
@@ -311,7 +335,7 @@ export function FileConverter() {
 
                   {converter.status === 'done' && converter.outputUrl && (
                     <button
-                      className="w-full cursor-pointer rounded-md bg-green-700 px-4 py-2 font-medium text-white shadow-xs transition-colors hover:bg-green-600 focus:ring-2 focus:ring-green-500 focus:outline-hidden"
+                      className="primary-action w-full"
                       onClick={handleDownload}
                       type="button"
                     >
@@ -324,33 +348,6 @@ export function FileConverter() {
           </>
         )}
       </div>
-      {!converter.file && !batchMode && (
-        <div
-          className="grid gap-3 sm:grid-cols-3"
-          aria-label="Supported output formats"
-        >
-          {FORMAT_GROUPS.map(({ category, label, icon: Icon, color }) => (
-            <div
-              key={category}
-              className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white/75 px-4 py-3.5 dark:border-slate-700 dark:bg-slate-900"
-            >
-              <span
-                className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${color}`}
-              >
-                <Icon size={20} aria-hidden="true" strokeWidth={1.7} />
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold">{label}</h3>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                  {getOutputFormats(category)
-                    .map((format) => format.label)
-                    .join(' · ')}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

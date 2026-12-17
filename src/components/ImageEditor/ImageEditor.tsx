@@ -310,7 +310,7 @@ export function ImageEditor() {
               Crop: {Math.round(edit.crop.x)}, {Math.round(edit.crop.y)},{' '}
               {Math.round(edit.crop.width)}×{Math.round(edit.crop.height)}
               <button
-                className="text-pine-700 dark:text-pine-300 ml-2 cursor-pointer underline hover:text-blue-500"
+                className="text-brand-700 dark:text-brand-300 ml-2 cursor-pointer underline hover:text-blue-500"
                 onClick={() => {
                   setEdit((previous) => ({ ...previous, crop: null }));
                 }}
@@ -500,7 +500,7 @@ export function ImageEditor() {
             src={resultUrl}
           />
           <button
-            className="w-full cursor-pointer rounded-md bg-green-700 px-4 py-2 font-medium text-white shadow-xs transition-colors hover:bg-green-600 focus:ring-2 focus:ring-green-500 focus:outline-hidden"
+            className="primary-action w-full"
             onClick={handleDownload}
             type="button"
           >

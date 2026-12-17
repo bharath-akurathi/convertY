@@ -144,7 +144,7 @@ export function BatchQueue() {
         </button>
 
         <button
-          className="cursor-pointer rounded-md bg-green-700 px-4 py-2 font-medium text-white shadow-xs transition-colors hover:bg-green-600 focus:ring-2 focus:ring-green-500 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50"
+          className="primary-action text-sm"
           disabled={preparing || isRunning || doneCount === 0}
           onClick={() => {
             void downloadZip();

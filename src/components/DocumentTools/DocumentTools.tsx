@@ -413,7 +413,7 @@ export function DocumentTools() {
               >
                 <span className="text-sm font-medium">{result.name}</span>
                 <button
-                  className="cursor-pointer rounded-md bg-green-700 px-3 py-1 text-sm font-medium text-white shadow-xs transition-colors hover:bg-green-600 focus:ring-2 focus:ring-green-500 focus:outline-hidden"
+                  className="primary-action text-sm"
                   onClick={() => {
                     downloadBlob(result.blob, result.name);
                   }}
